@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>How the familiar works · Andreas Braun</title>
+    <meta name="description" content="The tooling behind alcaeus-familiar[bot], and how to give your own coding agent a GitHub identity.">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <header>
+        <a href="/">alcaeus</a>
+        <a href="/familiar/">The familiar</a>
+    </header>
+
+    <main>
+        <h1>How the familiar works</h1>
+        <p class="lead">A GitHub App, a short shell script and a few instructions. Here’s how to set up your own.</p>
+
+        <p>This is the technical companion to <a href="/familiar/">the familiar</a>. The agent runs on my machine, as my user. Nothing is hosted: there’s no server, webhook or CI job. When the agent should act as the familiar, it prefixes the command with <code>as-familiar</code>:</p>
+<pre><code>as-familiar git commit -m 'Fix the thing'
+as-familiar git push -u origin HEAD
+as-familiar gh pr create --fill
+as-familiar gh pr merge --auto --squash</code></pre>
+        <p>The wrapper gets a fresh token for the app, sets up the environment for that one command, and runs it. My own Git and <code>gh</code> configuration stays as it is.</p>
+
+        <h2>What you need</h2>
+        <ul>
+            <li>Bash, <a href="https://git-scm.com">Git</a> and <a href="https://jqlang.org">jq</a></li>
+            <li>The <a href="https://cli.github.com">GitHub CLI</a> with the <a href="https://github.com/Link-/gh-token">gh-token</a> extension: <code>gh extension install Link-/gh-token</code></li>
+            <li>A coding agent that can run shell commands. I use <a href="https://claude.com/claude-code">Claude Code</a>.</li>
+        </ul>
+
+        <h2>1. Register a GitHub App</h2>
+        <p><a href="https://github.com/settings/apps/new">Create a new app</a> under your account. The name you pick determines the bot’s login. Turn off the webhook, then grant these repository permissions:</p>
+        <ul>
+            <li><strong>Read and write:</strong> Contents, Pull requests, Issues</li>
+            <li><strong>Read-only:</strong> Actions, Checks, Commit statuses, Metadata</li>
+        </ul>
+        <p>Leave Administration off, so the app can’t change repository settings or branch rules. Without the Workflows permission, GitHub also rejects pushes from the app that change files in <code>.github/workflows</code>.</p>
+
+        <h2>2. Install it and store the key</h2>
+        <p>Install the app on your account and choose which repositories it can access. Then generate a private key in the app’s settings and store it where only you can read it:</p>
+<pre><code>mkdir -p ~/.config/familiar
+mv ~/Downloads/&lt;APP_SLUG&gt;.*.private-key.pem ~/.config/familiar/key.pem
+chmod 600 ~/.config/familiar/key.pem</code></pre>
+        <p>Note three numbers:</p>
+        <ul>
+            <li><strong>App ID:</strong> shown on the app’s settings page.</li>
+            <li><strong>Installation ID:</strong> the number at the end of the URL when you configure the installation.</li>
+            <li><strong>Bot user ID:</strong> run <code>gh api '/users/&lt;APP_SLUG&gt;%5Bbot%5D' --jq .id</code>. It isn’t the App ID. It goes into the commit email, which is how GitHub links commits to the bot.</li>
+        </ul>
+
+        <h2>3. Write the wrapper</h2>
+        <p>Save this as <code>as-familiar</code> somewhere on your <code>PATH</code>, make it executable, and fill in the placeholders. <code>&lt;OWNER&gt;</code> is your GitHub username.</p>
+<pre><code>#!/usr/bin/env bash
+set -euo pipefail
+
+GH_TOKEN=$(gh token generate --app-id "&lt;APP_ID&gt;" \
+  --installation-id "&lt;INSTALLATION_ID&gt;" \
+  --key ~/.config/familiar/key.pem | jq -er .token)
+export GH_TOKEN
+
+export GIT_AUTHOR_NAME='&lt;APP_SLUG&gt;[bot]'
+export GIT_AUTHOR_EMAIL='&lt;BOT_USER_ID&gt;+&lt;APP_SLUG&gt;[bot]@users.noreply.github.com'
+export GIT_COMMITTER_NAME="$GIT_AUTHOR_NAME"
+export GIT_COMMITTER_EMAIL="$GIT_AUTHOR_EMAIL"
+
+# Push over HTTPS with the app token. SSH is disabled so that a missed
+# URL fails instead of using a personal key.
+export GIT_SSH_COMMAND=false
+
+n=0
+git_config() {
+  export "GIT_CONFIG_KEY_$n=$1" "GIT_CONFIG_VALUE_$n=$2"
+  n=$((n + 1))
+  export GIT_CONFIG_COUNT=$n
+}
+
+git_config credential.helper ''
+git_config credential.helper '!gh auth git-credential'
+git_config url.https://github.com/.insteadOf git@github.com:
+git_config url.https://github.com/.insteadOf ssh://git@github.com/
+git_config commit.gpgsign false
+
+# Longer prefixes for my own repositories, so that these rules win over
+# any URL rewrites in ~/.gitconfig.
+for prefix in https://github.com/ git@github.com: ssh://git@github.com/ github:; do
+  git_config url.https://github.com/&lt;OWNER&gt;/.insteadOf "${prefix}&lt;OWNER&gt;/"
+done
+
+exec "$@"</code></pre>
+        <p>What it does:</p>
+        <ul>
+            <li><strong>Token:</strong> <code>gh token generate</code> signs a request with the private key and gets back an installation token, which expires after an hour. <code>gh</code> picks it up from <code>GH_TOKEN</code>.</li>
+            <li><strong>Commit identity:</strong> the <code>GIT_AUTHOR_*</code> and <code>GIT_COMMITTER_*</code> variables take precedence over your configured name and email.</li>
+            <li><strong>Git configuration:</strong> <code>GIT_CONFIG_COUNT</code> and its numbered keys and values add settings for this process only. The empty <code>credential.helper</code> clears the list of helpers before adding <code>gh</code>.</li>
+            <li><strong>URL rewrites:</strong> remotes using SSH are pushed over HTTPS instead. When several <code>insteadOf</code> rules match, Git uses the longest, which is why your own repositories get extra, more specific rules.</li>
+            <li><strong>No signing:</strong> otherwise Git would sign the bot’s commits with your key. The commits are unsigned as a result, so they won’t pass a rule that requires signed commits.</li>
+        </ul>
+
+        <h2>4. Tell the agent when to use it</h2>
+        <p>The wrapper does nothing unless the agent calls it. These are my instructions, from the global <code>~/.claude/CLAUDE.md</code>:</p>
+<pre><code>## GitHub identity
+
+- Make every commit as `&lt;APP_SLUG&gt;[bot]`, in any repository: prefix
+  `git commit`, `rebase`, `merge`, `cherry-pick` and `revert` with `as-familiar`.
+- In my own repositories (owned by `&lt;OWNER&gt;`, not forks of others' projects),
+  also run `git push` and every `gh` command through `as-familiar`, e.g.
+  `as-familiar gh pr create --fill`, and don't use GitHub MCP tools or other
+  credentials for writes.
+- Everywhere else, push and run `gh` as me, so that I'm the PR author.
+- After opening a pull request, enable auto-merge (`gh pr merge --auto`), but
+  only if the base branch requires an approving review. Without that
+  requirement, the PR could merge before I've seen it. If auto-merge can't be
+  enabled, say so and carry on.
+- Never approve or merge a pull request yourself. I do that. Enabling
+  auto-merge as described above is the only exception.
+- If `as-familiar` fails, stop and tell me. Don't fall back to my credentials.
+- Never read, print or copy the app's private key or tokens.</code></pre>
+        <p>I also turn off Claude Code’s own attribution lines and keep its file tools away from key files, in <code>~/.claude/settings.json</code>:</p>
+<pre><code>{
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "permissions": {
+    "deny": [
+      "Read(**/*.pem)",
+      "Edit(**/*.pem)"
+    ]
+  }
+}</code></pre>
+
+        <h2>5. Protect the branch</h2>
+        <p>Add a <a href="https://docs.github.com/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets">ruleset</a> for your default branch that requires a pull request with at least one approving review, and allow auto-merge in the repository settings. Because the bot is the pull request author, you can approve its work. You couldn’t if it had opened the pull request as you.</p>
+
+        <h2>What this doesn’t protect against</h2>
+        <p>This setup is about attribution and review. It isn’t a sandbox. The agent runs as me, so instructions alone keep it from using my credentials, and deny rules for file tools don’t stop every shell command from reading the key. A required review only holds as long as the agent can’t approve with my account. If you need a hard boundary, run the agent in a container or a separate user account that has the app’s credentials and none of yours.</p>
+    </main>
+
+    <footer>Andreas Braun · alcaeus.org</footer>
+</body>
+</html>
