@@ -34,10 +34,10 @@ as-familiar gh pr merge --auto --squash</code></pre>
         <h2>1. Register a GitHub App</h2>
         <p><a href="https://github.com/settings/apps/new">Create a new app</a> under your account. The name you pick determines the bot’s login. Turn off the webhook, then grant these repository permissions:</p>
         <ul>
-            <li><strong>Read and write:</strong> Contents, Pull requests, Issues</li>
+            <li><strong>Read and write:</strong> Contents, Pull requests, Issues, Workflows</li>
             <li><strong>Read-only:</strong> Actions, Checks, Commit statuses, Metadata</li>
         </ul>
-        <p>Leave Administration off, so the app can’t change repository settings or branch rules. Without the Workflows permission, GitHub also rejects pushes from the app that change files in <code>.github/workflows</code>.</p>
+        <p>Leave Administration off, so the app can’t change repository settings or branch rules. Without the Workflows permission, GitHub rejects pushes from the app that change files in <code>.github/workflows</code>, which got in the way of normal work. The trade-off: a changed workflow can run as soon as it’s pushed, before anyone has reviewed it, with access to the repository’s secrets.</p>
 
         <h2>2. Install it and store the key</h2>
         <p>Install the app on your account and choose which repositories it can access. Then generate a private key in the app’s settings and store it where only you can read it:</p>
