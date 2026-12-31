@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>alcaeus-familiar · Andreas Braun</title>
+    <meta name="description" content="What the alcaeus-familiar[bot] GitHub account is and what it is allowed to do.">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <header>
+        <a href="/">alcaeus</a>
+        <a href="/familiar/" aria-current="page">The familiar</a>
+    </header>
+
+    <main>
+        <h1>alcaeus-familiar</h1>
+        <p class="lead">The familiar does the conjuring and opens pull requests. I review and approve them.</p>
+
+        <p>If you’ve seen <code>alcaeus-familiar[bot]</code> on a commit or pull request, that’s <a href="https://claude.com/claude-code">Claude Code</a> working for me. It’s a <a href="https://github.com/apps/alcaeus-familiar">GitHub App</a> that gives the agent its own identity, so you can tell its work apart from mine.</p>
+
+        <h2>Why “familiar”?</h2>
+        <p>In folklore, a familiar is a spirit that serves a witch or wizard, often in the shape of an animal such as a black cat, a toad or an owl. It runs errands and helps with the magic, but it answers to its master. That’s the arrangement here: the familiar does work on my behalf, under its own name, and I stay responsible for it.</p>
+
+        <h2>Where it shows up</h2>
+        <ul>
+            <li><strong>Commits:</strong> the agent commits as the familiar in any repository.</li>
+            <li><strong>My own repositories:</strong> it also pushes and opens pull requests as the familiar. Forks of other people’s projects don’t count as my own.</li>
+            <li><strong>Everywhere else:</strong> it pushes and opens pull requests under my account, so I’m the pull request author and the commits still carry the familiar’s name.</li>
+        </ul>
+
+        <h2>House rules</h2>
+        <p>These are the instructions the agent is given:</p>
+        <ul>
+            <li>Never approve or merge a pull request. That’s my job.</li>
+            <li>The one exception: turn on auto-merge, and only if the base branch requires an approving review.</li>
+            <li>If acting as the familiar fails, stop and tell me. Don’t fall back to my credentials.</li>
+            <li>Never read, print or copy the app’s private key or tokens.</li>
+        </ul>
+
+        <h2>What the app can access</h2>
+        <p>Instructions are one thing, permissions another. On GitHub, the app can write to repository contents, pull requests and issues. It can only read Actions, checks, commit statuses and metadata. It has no administration permission.</p>
+
+        <h2>Questions?</h2>
+        <p>The familiar’s work is my responsibility. If it did something odd in your project, <a href="https://github.com/alcaeus">talk to me</a>.</p>
+    </main>
+
+    <footer>Andreas Braun · alcaeus.org</footer>
+</body>
+</html>
